@@ -1,0 +1,1375 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Robotrace — Robot Health & Monitoring Platform</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Chart.js for live telemetry charts -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <!-- Google Fonts: Plus Jakarta Sans + Inter + JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Plus Jakarta Sans"', 'Inter', 'system-ui', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'ui-monospace', 'SFMono-Regular', 'monospace'],
+          },
+          colors: {
+            void: '#050814',
+            deep: '#0b1120',
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    /* =========================================================================
+       AMBIENT BACKGROUND & DRIFTING GRADIENT ORBS
+       ========================================================================= */
+    body {
+      background: linear-gradient(135deg, #050814 0%, #0b1120 55%, #070d1d 100%);
+      color: #e2e8f0;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    .orb-canvas {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      overflow: hidden;
+      pointer-events: none;
+    }
+
+    .orb {
+      position: absolute;
+      border-radius: 9999px;
+      filter: blur(95px);
+      opacity: 0.32;
+      will-change: transform;
+    }
+
+    .orb-1 {
+      width: 44vw; height: 44vw; max-width: 560px; max-height: 560px;
+      background: radial-gradient(circle, #06b6d4, #0284c7 60%, transparent 100%);
+      top: -10%; left: -8%;
+      animation: driftA 22s ease-in-out infinite alternate;
+    }
+    .orb-2 {
+      width: 40vw; height: 40vw; max-width: 520px; max-height: 520px;
+      background: radial-gradient(circle, #6366f1, #4338ca 60%, transparent 100%);
+      bottom: -12%; right: -6%;
+      animation: driftB 26s ease-in-out infinite alternate;
+    }
+    .orb-3 {
+      width: 34vw; height: 34vw; max-width: 420px; max-height: 420px;
+      background: radial-gradient(circle, #10b981, #059669 60%, transparent 100%);
+      top: 38%; left: 46%;
+      opacity: 0.2;
+      animation: driftC 19s ease-in-out infinite alternate;
+    }
+    .orb-4 {
+      width: 30vw; height: 30vw; max-width: 360px; max-height: 360px;
+      background: radial-gradient(circle, #8b5cf6, #6d28d9 60%, transparent 100%);
+      top: 12%; right: 18%;
+      opacity: 0.22;
+      animation: driftD 24s ease-in-out infinite alternate;
+    }
+
+    @keyframes driftA {
+      0% { transform: translate(0, 0) scale(1); }
+      100% { transform: translate(90px, 70px) scale(1.12); }
+    }
+    @keyframes driftB {
+      0% { transform: translate(0, 0) scale(1); }
+      100% { transform: translate(-80px, -60px) scale(1.15); }
+    }
+    @keyframes driftC {
+      0% { transform: translate(-30px, 20px) scale(0.95); }
+      100% { transform: translate(70px, -55px) scale(1.08); }
+    }
+    @keyframes driftD {
+      0% { transform: translate(0, 0) scale(1); }
+      100% { transform: translate(-60px, 80px) scale(1.1); }
+    }
+
+    /* Subtle noise / grid overlay */
+    .ambient-grid {
+      position: fixed;
+      inset: 0;
+      z-index: 1;
+      pointer-events: none;
+      background-image:
+        linear-gradient(to right, rgba(255, 255, 255, 0.025) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(255, 255, 255, 0.025) 1px, transparent 1px);
+      background-size: 40px 40px;
+    }
+
+    /* =========================================================================
+       TRUE GLASSMORPHISM SURFACES
+       ========================================================================= */
+    .glass {
+      background: rgba(15, 23, 42, 0.48);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    }
+
+    .glass-strong {
+      background: rgba(11, 17, 32, 0.68);
+      backdrop-filter: blur(22px);
+      -webkit-backdrop-filter: blur(22px);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      box-shadow: 0 12px 40px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+    }
+
+    .glass-card {
+      background: linear-gradient(145deg, rgba(255, 255, 255, 0.065) 0%, rgba(15, 23, 42, 0.45) 100%);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      box-shadow: 0 8px 30px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.11);
+      transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+    .glass-card:hover {
+      border-color: rgba(255, 255, 255, 0.22);
+      box-shadow: 0 12px 36px rgba(0, 0, 0, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+    }
+
+    .glass-input {
+      background: rgba(255, 255, 255, 0.05);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      color: #f1f5f9;
+      transition: all 0.18s ease;
+    }
+    .glass-input:focus {
+      outline: none;
+      background: rgba(255, 255, 255, 0.08);
+      border-color: rgba(34, 211, 238, 0.55);
+      box-shadow: 0 0 0 3px rgba(34, 211, 238, 0.14);
+    }
+    .glass-input::placeholder { color: rgba(148, 163, 184, 0.65); }
+
+    .glass-btn {
+      background: rgba(255, 255, 255, 0.07);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+      transition: all 0.18s ease;
+    }
+    .glass-btn:hover {
+      background: rgba(255, 255, 255, 0.13);
+      border-color: rgba(255, 255, 255, 0.24);
+      transform: translateY(-1px);
+    }
+
+    .glass-btn-primary {
+      background: linear-gradient(135deg, rgba(6, 182, 212, 0.35), rgba(99, 102, 241, 0.35));
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(34, 211, 238, 0.45);
+      box-shadow: 0 4px 20px rgba(6, 182, 212, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+      transition: all 0.18s ease;
+    }
+    .glass-btn-primary:hover {
+      background: linear-gradient(135deg, rgba(6, 182, 212, 0.5), rgba(99, 102, 241, 0.5));
+      border-color: rgba(34, 211, 238, 0.7);
+      box-shadow: 0 6px 24px rgba(6, 182, 212, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.3);
+      transform: translateY(-1px);
+    }
+
+    /* Custom Scrollbars */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.15); border-radius: 999px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.28); }
+
+    /* Live indicator pulse */
+    @keyframes livePulse {
+      0%, 100% { opacity: 1; box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.65); }
+      50% { opacity: 0.75; box-shadow: 0 0 0 6px rgba(16, 185, 129, 0); }
+    }
+    .pulse-live { animation: livePulse 2s infinite; }
+
+    /* Glass Range Sliders */
+    input[type="range"].glass-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      height: 5px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.12);
+      outline: none;
+    }
+    input[type="range"].glass-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 16px;
+      height: 16px;
+      border-radius: 999px;
+      background: linear-gradient(135deg, #22d3ee, #6366f1);
+      border: 2px solid rgba(255, 255, 255, 0.85);
+      box-shadow: 0 0 10px rgba(34, 211, 238, 0.6);
+      cursor: pointer;
+      transition: transform 0.15s ease;
+    }
+    input[type="range"].glass-slider::-webkit-slider-thumb:hover {
+      transform: scale(1.18);
+    }
+
+    /* Glass Toggle Switch */
+    .glass-toggle {
+      position: relative;
+      width: 44px;
+      height: 24px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.1);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      transition: all 0.2s ease;
+      cursor: pointer;
+    }
+    .glass-toggle::after {
+      content: '';
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      width: 18px;
+      height: 18px;
+      border-radius: 999px;
+      background: #e2e8f0;
+      transition: transform 0.2s ease;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.4);
+    }
+    .glass-toggle.active {
+      background: linear-gradient(135deg, rgba(6, 182, 212, 0.7), rgba(16, 185, 129, 0.7));
+      border-color: rgba(34, 211, 238, 0.6);
+    }
+    .glass-toggle.active::after {
+      transform: translateX(20px);
+      background: #ffffff;
+    }
+
+    /* Map robot dot transition */
+    .map-robot {
+      transition: left 1.8s cubic-bezier(0.4, 0, 0.2, 1), top 1.8s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+  </style>
+</head>
+<body class="font-sans antialiased selection:bg-cyan-400/30 selection:text-cyan-100">
+
+  <!-- Ambient Glowing Gradient Orbs -->
+  <div class="orb-canvas">
+    <div class="orb orb-1"></div>
+    <div class="orb orb-2"></div>
+    <div class="orb orb-3"></div>
+    <div class="orb orb-4"></div>
+  </div>
+  <div class="ambient-grid"></div>
+
+  <!-- Mobile Sidebar Backdrop -->
+  <div id="mobileBackdrop" class="fixed inset-0 bg-black/50 backdrop-blur-sm z-40 hidden lg:hidden" onclick="toggleMobileSidebar(false)"></div>
+
+  <!-- Toast Container -->
+  <div id="toastContainer" class="fixed bottom-5 right-5 z-[70] flex flex-col gap-2.5 max-w-sm w-[calc(100%-2.5rem)] sm:w-auto pointer-events-none"></div>
+
+  <!-- App Shell -->
+  <div class="relative z-10 min-h-screen flex">
+
+    <!-- Frosted Glass Sidebar -->
+    <aside id="sidebar" class="fixed lg:sticky top-0 left-0 z-50 h-screen w-64 shrink-0 glass-strong border-r border-white/10 flex flex-col transition-all duration-200 -translate-x-full lg:translate-x-0">
+      <!-- Brand -->
+      <div class="h-16 px-4 flex items-center justify-between border-b border-white/10 shrink-0">
+        <div class="flex items-center gap-3 overflow-hidden">
+          <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-cyan-400/30 to-indigo-500/30 border border-cyan-400/40 flex items-center justify-center shrink-0 shadow-lg shadow-cyan-500/20">
+            <svg class="w-5 h-5 text-cyan-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="3"/>
+              <path d="M12 2v3m0 14v3M2 12h3m14 0h3M4.93 4.93l2.12 2.12m9.9 9.9l2.12 2.12M19.07 4.93l-2.12 2.12m-9.9 9.9l-2.12 2.12"/>
+            </svg>
+          </div>
+          <div class="sidebar-label truncate">
+            <div class="font-bold text-base tracking-tight text-white flex items-center gap-1.5">
+              Robotrace
+              <span class="text-[9px] font-mono uppercase px-1.5 py-0.5 rounded-md bg-cyan-400/15 text-cyan-300 border border-cyan-400/30">MVP</span>
+            </div>
+            <div class="text-[10px] font-mono text-slate-400 uppercase tracking-wider">Glass Telemetry OS</div>
+          </div>
+        </div>
+        <button onclick="toggleSidebarCollapse()" class="hidden lg:flex p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 transition" title="Collapse sidebar">
+          <svg id="collapseIcon" class="w-4 h-4 transition-transform" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 18l-6-6 6-6"/></svg>
+        </button>
+        <button onclick="toggleMobileSidebar(false)" class="lg:hidden p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/10">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <!-- Navigation -->
+      <nav class="flex-1 p-3 space-y-1.5 overflow-y-auto">
+        <div class="sidebar-label px-3 pt-1 pb-1.5 text-[10px] font-mono uppercase tracking-widest text-slate-400/80">Command</div>
+
+        <button data-nav="dashboard" onclick="switchView('dashboard')" class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition">
+          <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/></svg>
+          <span class="sidebar-label truncate">Fleet Overview</span>
+        </button>
+
+        <button data-nav="map" onclick="switchView('map')" class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition">
+          <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"/><line x1="8" y1="2" x2="8" y2="18"/><line x1="16" y1="6" x2="16" y2="22"/></svg>
+          <span class="sidebar-label truncate">Live Facility Map</span>
+        </button>
+
+        <button data-nav="alerts" onclick="switchView('alerts')" class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition">
+          <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+          <span class="sidebar-label truncate flex-1 text-left">Alerts & Incidents</span>
+          <span id="sidebarAlertBadge" class="sidebar-label text-[10px] font-mono px-1.5 py-0.5 rounded-full bg-rose-500/25 text-rose-300 border border-rose-400/35">0</span>
+        </button>
+
+        <div class="sidebar-label px-3 pt-4 pb-1.5 text-[10px] font-mono uppercase tracking-widest text-slate-400/80">Glass Forms</div>
+
+        <button data-nav="onboarding" onclick="switchView('onboarding')" class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition">
+          <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
+          <span class="sidebar-label truncate">Register & Config</span>
+        </button>
+      </nav>
+
+      <!-- Footer -->
+      <div class="p-3 border-t border-white/10 shrink-0">
+        <div class="glass rounded-xl p-3 flex items-center gap-2.5">
+          <span id="sidebarSimDot" class="w-2.5 h-2.5 rounded-full bg-emerald-400 pulse-live shrink-0"></span>
+          <div class="sidebar-label min-w-0">
+            <div id="sidebarSimText" class="text-xs font-medium text-white truncate">Telemetry Live</div>
+            <div class="text-[10px] font-mono text-slate-400 truncate">2s sync · Local Sim</div>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Area -->
+    <div class="flex-1 flex flex-col min-w-0">
+      <!-- Sticky Glass Top Header -->
+      <header class="h-16 sticky top-0 z-30 glass-strong border-b border-white/10 px-4 md:px-6 flex items-center justify-between gap-3">
+        <div class="flex items-center gap-3 min-w-0">
+          <button onclick="toggleMobileSidebar(true)" class="lg:hidden p-2 -ml-2 rounded-xl text-slate-300 hover:text-white hover:bg-white/10">
+            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+          </button>
+
+          <!-- Search Bar -->
+          <div class="relative hidden sm:block w-56 md:w-80">
+            <svg class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg>
+            <input id="globalSearch" type="text" placeholder="Search robot ID, zone, category..." oninput="handleGlobalSearch(this.value)"
+              class="w-full glass-input rounded-xl pl-9 pr-3 py-2 text-xs font-mono" />
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2.5 shrink-0">
+          <!-- Live / Paused Toggle -->
+          <button id="liveToggleBtn" onclick="toggleSimulation()" class="flex items-center gap-2 px-3 py-2 rounded-xl border border-emerald-400/35 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25 transition text-xs font-mono font-medium">
+            <span id="liveDot" class="w-2 h-2 rounded-full bg-emerald-400 pulse-live"></span>
+            <span id="liveLabel">Live</span>
+          </button>
+
+          <!-- Alert Bell -->
+          <button onclick="switchView('alerts')" class="relative p-2.5 rounded-xl glass-btn text-slate-200 hover:text-white" title="Alerts & Incidents">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 01-3.46 0"/></svg>
+            <span id="headerAlertBadge" class="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-mono font-bold flex items-center justify-center shadow-lg shadow-rose-500/40">0</span>
+          </button>
+
+          <!-- + Register Robot Button -->
+          <button onclick="switchView('onboarding')" class="glass-btn-primary px-3.5 py-2 rounded-xl text-xs font-semibold text-white flex items-center gap-1.5">
+            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 5v14M5 12h14"/></svg>
+            <span class="hidden sm:inline">Register Robot</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- Main Viewport -->
+      <main class="flex-1 p-4 md:p-6 max-w-[1600px] w-full mx-auto space-y-6">
+
+        <!-- ==================== VIEW 1: FLEET OVERVIEW ==================== -->
+        <section id="view-dashboard" class="space-y-6">
+          <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
+            <div>
+              <h1 class="text-xl md:text-2xl font-bold text-white tracking-tight">Fleet Overview</h1>
+              <p class="text-xs text-slate-400 mt-0.5">Real-time frosted-glass telemetry monitoring across all autonomous units.</p>
+            </div>
+            <div class="flex items-center gap-2">
+              <button onclick="injectRandomFault()" class="glass-btn px-3 py-1.5 rounded-xl text-[11px] font-mono text-rose-300 border-rose-400/25 hover:bg-rose-500/15">
+                + Simulate Fault
+              </button>
+            </div>
+          </div>
+
+          <!-- KPI Glass Cards -->
+          <div id="kpiGrid" class="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-5 gap-3.5">
+            <!-- Populated by JS -->
+          </div>
+
+          <!-- Live Telemetry Chart -->
+          <div class="glass-card rounded-2xl p-5">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+              <div>
+                <h2 class="text-sm font-semibold text-white">Live Fleet Telemetry Trends</h2>
+                <p class="text-[11px] text-slate-400">Average CPU Load (%), Motor Temp (°C), and Battery (%)</p>
+              </div>
+              <div class="flex items-center gap-3 flex-wrap">
+                <div class="flex items-center gap-3 text-[11px] font-mono">
+                  <span class="flex items-center gap-1.5 text-cyan-300"><span class="w-2.5 h-0.5 rounded bg-cyan-400"></span>CPU %</span>
+                  <span class="flex items-center gap-1.5 text-amber-300"><span class="w-2.5 h-0.5 rounded bg-amber-400"></span>Temp °C</span>
+                  <span class="flex items-center gap-1.5 text-emerald-300"><span class="w-2.5 h-0.5 rounded bg-emerald-400"></span>Battery %</span>
+                </div>
+                <div class="flex items-center gap-1 p-1 rounded-xl bg-white/5 border border-white/10" id="timeframeTabs">
+                  <button data-tf="1m" onclick="setTimeframe('1m')" class="tf-btn px-2.5 py-1 rounded-lg text-[10px] font-mono transition">1m</button>
+                  <button data-tf="5m" onclick="setTimeframe('5m')" class="tf-btn px-2.5 py-1 rounded-lg text-[10px] font-mono transition">5m</button>
+                  <button data-tf="15m" onclick="setTimeframe('15m')" class="tf-btn px-2.5 py-1 rounded-lg text-[10px] font-mono transition">15m</button>
+                </div>
+              </div>
+            </div>
+            <div class="relative h-60 w-full">
+              <canvas id="fleetChart"></canvas>
+            </div>
+          </div>
+
+          <!-- Fleet Filter Bar & Cards Grid -->
+          <div class="space-y-4">
+            <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
+              <div class="flex flex-wrap items-center gap-1.5" id="statusFilterPills"></div>
+              <select id="typeFilterSelect" onchange="state.typeFilter=this.value; renderFleetCards()" class="glass-input rounded-xl px-3 py-1.5 text-xs font-mono w-full sm:w-44">
+                <option value="ALL" class="bg-slate-900">All Types</option>
+                <option value="Robotic Arm" class="bg-slate-900">Robotic Arm</option>
+                <option value="AGV" class="bg-slate-900">AGV</option>
+                <option value="Drone" class="bg-slate-900">Drone</option>
+                <option value="AMR Bot" class="bg-slate-900">AMR Bot</option>
+              </select>
+            </div>
+
+            <div id="fleetCardsGrid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+              <!-- Populated by JS -->
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== VIEW 2: LIVE FACILITY MAP ==================== -->
+        <section id="view-map" class="hidden space-y-5">
+          <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
+            <div>
+              <h1 class="text-xl md:text-2xl font-bold text-white tracking-tight">Live Facility Map</h1>
+              <p class="text-xs text-slate-400 mt-0.5">Interactive 2D glass floorplan with animated unit tracking across warehouse zones.</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-3 text-[11px] font-mono">
+              <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399]"></span>Healthy</span>
+              <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-amber-400 shadow-[0_0_8px_#fbbf24]"></span>Warning</span>
+              <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-rose-400 shadow-[0_0_8px_#fb7185]"></span>Critical</span>
+              <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-cyan-400 shadow-[0_0_8px_#22d3ee]"></span>Charging</span>
+            </div>
+          </div>
+
+          <div class="glass-card rounded-2xl p-4 md:p-5">
+            <div id="facilityFloorplan" class="relative w-full h-[460px] md:h-[540px] rounded-xl overflow-hidden border border-white/15 bg-slate-950/50"
+              style="background-image: linear-gradient(to right, rgba(255,255,255,0.05) 1px, transparent 1px), linear-gradient(to bottom, rgba(255,255,255,0.05) 1px, transparent 1px); background-size: 40px 40px;">
+              <!-- Zone Overlays -->
+              <div class="absolute top-[4%] left-[3%] w-[44%] h-[42%] rounded-xl border border-indigo-400/25 bg-indigo-500/10 p-3 pointer-events-none">
+                <span class="text-[11px] font-mono uppercase tracking-wider text-indigo-300 font-semibold">Assembly Bay</span>
+              </div>
+              <div class="absolute top-[4%] right-[3%] w-[46%] h-[42%] rounded-xl border border-cyan-400/25 bg-cyan-500/10 p-3 pointer-events-none">
+                <span class="text-[11px] font-mono uppercase tracking-wider text-cyan-300 font-semibold">Cold Storage</span>
+              </div>
+              <div class="absolute bottom-[4%] left-[3%] w-[26%] h-[44%] rounded-xl border border-emerald-400/25 bg-emerald-500/10 p-3 pointer-events-none">
+                <span class="text-[11px] font-mono uppercase tracking-wider text-emerald-300 font-semibold">Charging Dock</span>
+              </div>
+              <div class="absolute bottom-[4%] left-[32%] w-[34%] h-[44%] rounded-xl border border-violet-400/25 bg-violet-500/10 p-3 pointer-events-none">
+                <span class="text-[11px] font-mono uppercase tracking-wider text-violet-300 font-semibold">Packing Line</span>
+              </div>
+              <div class="absolute bottom-[4%] right-[3%] w-[28%] h-[44%] rounded-xl border border-amber-400/25 bg-amber-500/10 p-3 pointer-events-none">
+                <span class="text-[11px] font-mono uppercase tracking-wider text-amber-300 font-semibold">Loading Zone</span>
+              </div>
+
+              <!-- Animated Robot Dots Layer -->
+              <div id="mapRobotsLayer" class="absolute inset-0"></div>
+            </div>
+            <p class="text-[11px] font-mono text-slate-400 mt-3 text-center">Hover any unit for live telemetry · Click a unit to open the Diagnostics Drawer</p>
+          </div>
+        </section>
+
+        <!-- ==================== VIEW 3: ALERTS & INCIDENTS ==================== -->
+        <section id="view-alerts" class="hidden space-y-5">
+          <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+            <div>
+              <h1 class="text-xl md:text-2xl font-bold text-white tracking-tight">Alerts & Incidents</h1>
+              <p class="text-xs text-slate-400 mt-0.5">Filter, acknowledge, and resolve live health anomalies across your fleet.</p>
+            </div>
+            <div class="flex items-center gap-2">
+              <button onclick="ackAllAlerts()" class="glass-btn px-3.5 py-2 rounded-xl text-xs font-medium text-slate-100">Acknowledge All</button>
+              <button onclick="injectRandomFault()" class="glass-btn px-3.5 py-2 rounded-xl text-xs font-medium text-rose-300 border-rose-400/30 hover:bg-rose-500/15">+ Test Alert</button>
+            </div>
+          </div>
+
+          <div class="glass rounded-2xl p-3 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex flex-wrap gap-1.5" id="alertSeverityPills"></div>
+            <span id="alertSummaryText" class="text-[11px] font-mono text-slate-400 px-2"></span>
+          </div>
+
+          <div id="alertsList" class="space-y-3"></div>
+        </section>
+
+        <!-- ==================== VIEW 4: GLASS FORMS (ONBOARDING & SETTINGS) ==================== -->
+        <section id="view-onboarding" class="hidden space-y-6">
+          <div>
+            <h1 class="text-xl md:text-2xl font-bold text-white tracking-tight">Configuration & Onboarding</h1>
+            <p class="text-xs text-slate-400 mt-0.5">Register new robots into the live fleet or tune global health alert thresholds.</p>
+          </div>
+
+          <div class="grid grid-cols-1 xl:grid-cols-2 gap-6">
+            <!-- Glass Form A: Register New Robot -->
+            <form id="registerRobotForm" onsubmit="handleRegisterRobot(event)" class="glass-card rounded-2xl p-6 space-y-5">
+              <div class="flex items-center justify-between border-b border-white/10 pb-4">
+                <div>
+                  <h2 class="text-base font-semibold text-white">Register New Robot</h2>
+                  <p class="text-xs text-slate-400 mt-0.5">Adds unit directly to Dashboard, Facility Map & Telemetry</p>
+                </div>
+                <span class="text-[10px] font-mono uppercase px-2 py-1 rounded-lg bg-cyan-400/15 text-cyan-300 border border-cyan-400/30">Onboarding</span>
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label class="block text-[11px] font-mono uppercase tracking-wider text-slate-300 mb-1.5">Robot ID</label>
+                  <input id="reg-id" required type="text" placeholder="e.g. RT-BOT-12" class="w-full glass-input rounded-xl px-3.5 py-2.5 text-sm font-mono" />
+                </div>
+                <div>
+                  <label class="block text-[11px] font-mono uppercase tracking-wider text-slate-300 mb-1.5">Display Name</label>
+                  <input id="reg-name" required type="text" placeholder="e.g. Apex Hauler 12" class="w-full glass-input rounded-xl px-3.5 py-2.5 text-sm" />
+                </div>
+                <div>
+                  <label class="block text-[11px] font-mono uppercase tracking-wider text-slate-300 mb-1.5">Category / Type</label>
+                  <select id="reg-type" class="w-full glass-input rounded-xl px-3.5 py-2.5 text-sm">
+                    <option value="AGV" class="bg-slate-900">AGV</option>
+                    <option value="AMR Bot" class="bg-slate-900">AMR Bot</option>
+                    <option value="Robotic Arm" class="bg-slate-900">Robotic Arm</option>
+                    <option value="Drone" class="bg-slate-900">Drone</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="block text-[11px] font-mono uppercase tracking-wider text-slate-300 mb-1.5">Assigned Zone</label>
+                  <select id="reg-zone" class="w-full glass-input rounded-xl px-3.5 py-2.5 text-sm">
+                    <option value="Assembly Bay" class="bg-slate-900">Assembly Bay</option>
+                    <option value="Charging Dock" class="bg-slate-900">Charging Dock</option>
+                    <option value="Cold Storage" class="bg-slate-900">Cold Storage</option>
+                    <option value="Packing Line" class="bg-slate-900">Packing Line</option>
+                    <option value="Loading Zone" class="bg-slate-900">Loading Zone</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="block text-[11px] font-mono uppercase tracking-wider text-slate-300 mb-1.5">Firmware Version</label>
+                  <input id="reg-fw" required type="text" value="v2.5.0" class="w-full glass-input rounded-xl px-3.5 py-2.5 text-sm font-mono" />
+                </div>
+                <div>
+                  <label class="block text-[11px] font-mono uppercase tracking-wider text-slate-300 mb-1.5">IP Address</label>
+                  <input id="reg-ip" required type="text" value="10.24.0.145" class="w-full glass-input rounded-xl px-3.5 py-2.5 text-sm font-mono" />
+                </div>
+              </div>
+
+              <!-- Health Threshold Slider -->
+              <div class="glass rounded-xl p-4 space-y-3">
+                <div class="flex justify-between items-center text-xs">
+                  <span class="text-slate-300 font-medium">Minimum Target Health Score</span>
+                  <span id="reg-health-val" class="font-mono text-cyan-300 font-semibold">80%</span>
+                </div>
+                <input id="reg-health" type="range" min="50" max="98" value="80" oninput="document.getElementById('reg-health-val').textContent=this.value+'%'" class="w-full glass-slider" />
+              </div>
+
+              <div class="flex items-center justify-end gap-3 pt-2">
+                <button type="reset" class="glass-btn px-4 py-2.5 rounded-xl text-xs font-medium text-slate-300">Clear Form</button>
+                <button type="submit" class="glass-btn-primary px-5 py-2.5 rounded-xl text-xs font-semibold text-white">Deploy & Register Robot</button>
+              </div>
+            </form>
+
+            <!-- Glass Form B: Global Alert Thresholds -->
+            <form id="thresholdsForm" onsubmit="handleSaveThresholds(event)" class="glass-card rounded-2xl p-6 space-y-5 flex flex-col justify-between">
+              <div class="space-y-5">
+                <div class="flex items-center justify-between border-b border-white/10 pb-4">
+                  <div>
+                    <h2 class="text-base font-semibold text-white">Global Alert Thresholds</h2>
+                    <p class="text-xs text-slate-400 mt-0.5">Live policy applied to all connected units</p>
+                  </div>
+                  <span class="text-[10px] font-mono uppercase px-2 py-1 rounded-lg bg-indigo-400/15 text-indigo-300 border border-indigo-400/30">Policy Engine</span>
+                </div>
+
+                <div class="space-y-4">
+                  <div>
+                    <div class="flex justify-between text-xs mb-1.5">
+                      <span class="text-slate-300">Max Motor Temperature</span>
+                      <span id="th-temp-val" class="font-mono text-amber-300 font-semibold">75 °C</span>
+                    </div>
+                    <input id="th-temp" type="range" min="55" max="95" value="75" oninput="document.getElementById('th-temp-val').textContent=this.value+' °C'" class="w-full glass-slider" />
+                  </div>
+
+                  <div>
+                    <div class="flex justify-between text-xs mb-1.5">
+                      <span class="text-slate-300">Low Battery Warning Level</span>
+                      <span id="th-batt-val" class="font-mono text-rose-300 font-semibold">25 %</span>
+                    </div>
+                    <input id="th-batt" type="range" min="10" max="50" value="25" oninput="document.getElementById('th-batt-val').textContent=this.value+' %'" class="w-full glass-slider" />
+                  </div>
+
+                  <div>
+                    <div class="flex justify-between text-xs mb-1.5">
+                      <span class="text-slate-300">Max Network Latency</span>
+                      <span id="th-lat-val" class="font-mono text-cyan-300 font-semibold">50 ms</span>
+                    </div>
+                    <input id="th-lat" type="range" min="15" max="120" value="50" oninput="document.getElementById('th-lat-val').textContent=this.value+' ms'" class="w-full glass-slider" />
+                  </div>
+                </div>
+
+                <!-- Toggles -->
+                <div class="space-y-3 pt-2 border-t border-white/10">
+                  <div class="glass rounded-xl p-3.5 flex items-center justify-between gap-3">
+                    <div>
+                      <div class="text-xs font-semibold text-white">Auto-Dock on Critical Battery</div>
+                      <div class="text-[11px] text-slate-400">Automatically route AGVs/AMRs to Charging Dock</div>
+                    </div>
+                    <button type="button" id="toggle-autodock" onclick="this.classList.toggle('active')" class="glass-toggle active shrink-0"></button>
+                  </div>
+
+                  <div class="glass rounded-xl p-3.5 flex items-center justify-between gap-3">
+                    <div>
+                      <div class="text-xs font-semibold text-white">Webhook Incident Notifications</div>
+                      <div class="text-[11px] text-slate-400">Dispatch Slack / PagerDuty payloads on Critical alerts</div>
+                    </div>
+                    <button type="button" id="toggle-webhook" onclick="this.classList.toggle('active')" class="glass-toggle active shrink-0"></button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="flex items-center justify-end gap-3 pt-2">
+                <button type="submit" class="glass-btn-primary px-5 py-2.5 rounded-xl text-xs font-semibold text-white">Save Global Policy</button>
+              </div>
+            </form>
+          </div>
+        </section>
+
+      </main>
+    </div>
+  </div>
+
+  <!-- ==================== ROBOT DETAIL & DIAGNOSTICS DRAWER ==================== -->
+  <div id="drawerBackdrop" class="fixed inset-0 bg-black/55 backdrop-blur-sm z-50 hidden transition-opacity" onclick="closeDrawer()"></div>
+  <aside id="detailDrawer" class="fixed top-0 right-0 z-[60] h-screen w-full max-w-2xl glass-strong border-l border-white/15 flex flex-col translate-x-full transition-transform duration-300 shadow-2xl">
+    <!-- Drawer Header -->
+    <div class="px-5 py-4 border-b border-white/10 flex items-center justify-between gap-3 shrink-0">
+      <div class="min-w-0">
+        <div class="flex items-center gap-2.5 flex-wrap">
+          <h2 id="dr-title" class="text-lg font-bold font-mono text-white">RT-ARM-01</h2>
+          <span id="dr-status"></span>
+        </div>
+        <p id="dr-meta" class="text-xs font-mono text-slate-400 mt-0.5 truncate"></p>
+      </div>
+      <button onclick="closeDrawer()" class="p-2 rounded-xl glass-btn text-slate-300 hover:text-white shrink-0">
+        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
+      </button>
+    </div>
+
+    <!-- Drawer Body -->
+    <div class="flex-1 overflow-y-auto p-5 space-y-5">
+      <!-- Control Actions -->
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+        <button onclick="drawerAction('diagnostic')" class="glass-btn py-2 px-2.5 rounded-xl text-xs font-medium text-cyan-300 border-cyan-400/25 hover:bg-cyan-500/15">Run Diagnostic</button>
+        <button onclick="drawerAction('dock')" class="glass-btn py-2 px-2.5 rounded-xl text-xs font-medium text-emerald-300 border-emerald-400/25 hover:bg-emerald-500/15">Return to Dock</button>
+        <button id="dr-pause-btn" onclick="drawerAction('togglePause')" class="glass-btn py-2 px-2.5 rounded-xl text-xs font-medium text-amber-300 border-amber-400/25 hover:bg-amber-500/15">Pause</button>
+        <button onclick="drawerAction('reboot')" class="glass-btn py-2 px-2.5 rounded-xl text-xs font-medium text-rose-300 border-rose-400/25 hover:bg-rose-500/15">Reboot Unit</button>
+      </div>
+
+      <!-- Progress Rings (Health, Battery, Temp, CPU, RAM, Latency) -->
+      <div id="dr-rings" class="grid grid-cols-2 sm:grid-cols-3 gap-3"></div>
+
+      <!-- Subsystem Checklist -->
+      <div class="glass rounded-2xl p-4">
+        <h3 class="text-xs font-semibold text-white uppercase tracking-wider font-mono mb-3">Subsystem Health Checklist</h3>
+        <div id="dr-subsystems" class="grid grid-cols-2 sm:grid-cols-3 gap-2.5"></div>
+      </div>
+
+      <!-- Live Terminal Log -->
+      <div class="glass rounded-2xl overflow-hidden">
+        <div class="px-4 py-2.5 border-b border-white/10 flex items-center justify-between">
+          <span class="text-xs font-mono font-semibold text-slate-200 flex items-center gap-2">
+            <span class="w-2 h-2 rounded-full bg-emerald-400 pulse-live"></span>
+            Node Event Stream
+          </span>
+          <span class="text-[10px] font-mono text-slate-400">Live tail</span>
+        </div>
+        <div id="dr-logs" class="bg-slate-950/60 p-3.5 font-mono text-[11px] h-48 overflow-y-auto space-y-1.5"></div>
+      </div>
+    </div>
+  </aside>
+
+  <script>
+    // =========================================================================
+    // STATE & INITIAL MOCK DATA
+    // =========================================================================
+    let state = {
+      view: 'dashboard',
+      simRunning: true,
+      timeframe: '5m',
+      search: '',
+      statusFilter: 'ALL',
+      typeFilter: 'ALL',
+      alertFilter: 'ALL',
+      selectedRobotId: null,
+      thresholds: { maxTemp: 75, lowBatt: 25, maxLatency: 50, autoDock: true, webhook: true },
+      robots: [
+        { id: 'RT-ARM-01', name: 'Kuka Precision Arm', type: 'Robotic Arm', zone: 'Assembly Bay', status: 'Healthy', battery: 100, temp: 54.2, health: 96, cpu: 46, ram: 58, latency: 12, fw: 'v3.2.1', ip: '10.24.1.11', x: 18, y: 20, paused: false },
+        { id: 'RT-AGV-04', name: 'Titan Hauler 04', type: 'AGV', zone: 'Packing Line', status: 'Healthy', battery: 82, temp: 48.6, health: 92, cpu: 38, ram: 51, latency: 16, fw: 'v2.4.0', ip: '10.24.0.104', x: 46, y: 74, paused: false },
+        { id: 'RT-DRONE-02', name: 'AeroScan Scout 02', type: 'Drone', zone: 'Cold Storage', status: 'Warning', battery: 28, temp: 62.4, health: 74, cpu: 79, ram: 68, latency: 54, fw: 'v1.9.3', ip: '10.24.2.22', x: 72, y: 24, paused: false },
+        { id: 'RT-BOT-07', name: 'Nexus Rover 07', type: 'AMR Bot', zone: 'Loading Zone', status: 'Healthy', battery: 91, temp: 44.1, health: 95, cpu: 32, ram: 44, latency: 11, fw: 'v2.5.0', ip: '10.24.0.107', x: 82, y: 72, paused: false },
+        { id: 'RT-ARM-05', name: 'WeldCell Alpha 05', type: 'Robotic Arm', zone: 'Assembly Bay', status: 'Critical', battery: 100, temp: 81.8, health: 58, cpu: 91, ram: 84, latency: 24, fw: 'v3.2.0', ip: '10.24.1.15', x: 34, y: 26, paused: false },
+        { id: 'RT-AGV-09', name: 'Pulse Carrier 09', type: 'AGV', zone: 'Charging Dock', status: 'Charging', battery: 43, temp: 41.2, health: 89, cpu: 19, ram: 39, latency: 14, fw: 'v2.4.0', ip: '10.24.0.109', x: 14, y: 72, paused: false },
+        { id: 'RT-BOT-03', name: 'Echo Picker 03', type: 'AMR Bot', zone: 'Cold Storage', status: 'Offline', battery: 57, temp: 29.0, health: 0, cpu: 0, ram: 0, latency: 0, fw: 'v2.3.8', ip: '10.24.0.103', x: 64, y: 31, paused: true },
+      ],
+      alerts: [
+        { id: 'AL-901', robotId: 'RT-ARM-05', severity: 'Critical', metric: 'Motor Temp: 81.8°C', message: 'Exceeds max motor temperature threshold (75°C).', time: '2m ago', state: 'Active' },
+        { id: 'AL-900', robotId: 'RT-DRONE-02', severity: 'Warning', metric: 'Latency: 54 ms', message: 'Network latency exceeded 50 ms limit in Cold Storage.', time: '9m ago', state: 'Active' },
+        { id: 'AL-899', robotId: 'RT-BOT-03', severity: 'Critical', metric: 'Heartbeat Lost', message: 'Unit offline for more than 12 minutes.', time: '14m ago', state: 'Active' },
+        { id: 'AL-898', robotId: 'RT-AGV-09', severity: 'Info', metric: 'Battery: 43%', message: 'Auto-docking initiated successfully at Charging Dock.', time: '22m ago', state: 'Acknowledged' },
+      ],
+      logs: [],
+      history: { labels: [], cpu: [], temp: [], battery: [] }
+    };
+
+    const ZONE_BOUNDS = {
+      'Assembly Bay': { xMin: 8, xMax: 42, yMin: 14, yMax: 38 },
+      'Cold Storage': { xMin: 56, xMax: 90, yMin: 14, yMax: 38 },
+      'Charging Dock': { xMin: 8, xMax: 24, yMin: 64, yMax: 86 },
+      'Packing Line': { xMin: 36, xMax: 60, yMin: 64, yMax: 86 },
+      'Loading Zone': { xMin: 72, xMax: 92, yMin: 64, yMax: 86 },
+    };
+
+    let fleetChart = null;
+    let alertCounter = 902;
+
+    // Seed chart history & logs
+    function seedData() {
+      const now = Date.now();
+      for (let i = 11; i >= 0; i--) {
+        state.history.labels.push(new Date(now - i * 2000).toLocaleTimeString([], { hour12: false, minute: '2-digit', second: '2-digit' }));
+        state.history.cpu.push(Math.round(44 + Math.random() * 14));
+        state.history.temp.push(+(52 + Math.random() * 7).toFixed(1));
+        state.history.battery.push(Math.round(72 + Math.random() * 8));
+      }
+      addLog('SYSTEM', 'INFO', 'Robotrace Glass Telemetry Engine online. Monitoring 7 units.');
+      addLog('RT-ARM-05', 'CRIT', 'Thermal alert: Motor temp reached 81.8°C.');
+      addLog('RT-DRONE-02', 'WARN', 'Elevated mesh latency detected (54 ms).');
+      addLog('RT-AGV-09', 'INFO', 'Docking handshake confirmed. Charging rate: 1.8 kW.');
+    }
+
+    function addLog(robotId, level, msg) {
+      const ts = new Date().toLocaleTimeString([], { hour12: false });
+      state.logs.unshift({ robotId, level, msg, ts });
+      if (state.logs.length > 120) state.logs.pop();
+      if (state.selectedRobotId === robotId) renderDrawerLogs();
+    }
+
+    // =========================================================================
+    // HELPERS & BADGES
+    // =========================================================================
+    function statusBadge(status) {
+      const styles = {
+        Healthy: 'bg-emerald-500/15 text-emerald-300 border-emerald-400/35',
+        Warning: 'bg-amber-500/15 text-amber-300 border-amber-400/35',
+        Critical: 'bg-rose-500/15 text-rose-300 border-rose-400/35',
+        Charging: 'bg-cyan-500/15 text-cyan-300 border-cyan-400/35',
+        Offline: 'bg-slate-500/15 text-slate-300 border-slate-400/30',
+      };
+      const dots = {
+        Healthy: 'bg-emerald-400', Warning: 'bg-amber-400', Critical: 'bg-rose-400',
+        Charging: 'bg-cyan-400', Offline: 'bg-slate-400',
+      };
+      return `<span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-mono font-semibold border ${styles[status] || styles.Offline}">
+        <span class="w-1.5 h-1.5 rounded-full ${dots[status] || dots.Offline}"></span>${status}
+      </span>`;
+    }
+
+    function typeIcon(type) {
+      if (type === 'Robotic Arm') return '🦾';
+      if (type === 'AGV') return '🚛';
+      if (type === 'Drone') return '🛸';
+      return '🤖';
+    }
+
+    function showToast(msg, variant = 'info') {
+      const borders = {
+        info: 'border-cyan-400/40 text-cyan-100',
+        success: 'border-emerald-400/40 text-emerald-100',
+        warn: 'border-amber-400/40 text-amber-100',
+        error: 'border-rose-400/40 text-rose-100',
+      };
+      const el = document.createElement('div');
+      el.className = `pointer-events-auto glass-strong rounded-xl border px-4 py-3 text-xs font-mono shadow-2xl flex items-center gap-2 transition-all duration-200 ${borders[variant] || borders.info}`;
+      el.innerHTML = `<span class="flex-1">${msg}</span>`;
+      document.getElementById('toastContainer').appendChild(el);
+      setTimeout(() => { el.style.opacity = '0'; el.style.transform = 'translateY(8px)'; setTimeout(() => el.remove(), 220); }, 3200);
+    }
+
+    function updateAlertBadges() {
+      const count = state.alerts.filter(a => a.state === 'Active').length;
+      document.getElementById('sidebarAlertBadge').textContent = count;
+      const hb = document.getElementById('headerAlertBadge');
+      hb.textContent = count;
+      hb.classList.toggle('hidden', count === 0);
+    }
+
+    // =========================================================================
+    // NAVIGATION
+    // =========================================================================
+    function switchView(name) {
+      state.view = name;
+      ['dashboard', 'map', 'alerts', 'onboarding'].forEach(v => {
+        document.getElementById(`view-${v}`).classList.toggle('hidden', v !== name);
+      });
+      document.querySelectorAll('.nav-btn').forEach(btn => {
+        const active = btn.dataset.nav === name;
+        btn.className = active
+          ? 'nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition bg-gradient-to-r from-cyan-500/20 to-indigo-500/20 text-white border border-cyan-400/35 shadow-inner'
+          : 'nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition text-slate-300/80 hover:text-white hover:bg-white/10 border border-transparent';
+      });
+      toggleMobileSidebar(false);
+      renderCurrentView();
+    }
+
+    function toggleSidebarCollapse() {
+      const sb = document.getElementById('sidebar');
+      const icon = document.getElementById('collapseIcon');
+      const collapsed = sb.classList.toggle('w-20');
+      sb.classList.toggle('w-64', !collapsed);
+      icon.classList.toggle('rotate-180', collapsed);
+      document.querySelectorAll('.sidebar-label').forEach(el => el.classList.toggle('hidden', collapsed));
+    }
+
+    function toggleMobileSidebar(open) {
+      document.getElementById('sidebar').classList.toggle('-translate-x-full', !open);
+      document.getElementById('mobileBackdrop').classList.toggle('hidden', !open);
+    }
+
+    function handleGlobalSearch(val) {
+      state.search = val.trim().toLowerCase();
+      if (state.view === 'dashboard') renderFleetCards();
+    }
+
+    function setTimeframe(tf) {
+      state.timeframe = tf;
+      document.querySelectorAll('.tf-btn').forEach(b => {
+        const active = b.dataset.tf === tf;
+        b.className = active
+          ? 'tf-btn px-2.5 py-1 rounded-lg text-[10px] font-mono transition bg-cyan-400/25 text-cyan-200 border border-cyan-400/35'
+          : 'tf-btn px-2.5 py-1 rounded-lg text-[10px] font-mono transition text-slate-400 hover:text-white border border-transparent';
+      });
+      renderChart();
+    }
+
+    // =========================================================================
+    // SIMULATION ENGINE (2s tick)
+    // =========================================================================
+    function tickSimulation() {
+      if (!state.simRunning) return;
+      const lbl = new Date().toLocaleTimeString([], { hour12: false, minute: '2-digit', second: '2-digit' });
+      let cpuSum = 0, tempSum = 0, battSum = 0, activeCount = 0;
+
+      state.robots.forEach(r => {
+        if (r.status === 'Offline') return;
+        activeCount++;
+
+        if (r.status === 'Charging') {
+          r.battery = Math.min(100, +(r.battery + 0.9).toFixed(1));
+          r.temp = Math.max(36, +(r.temp - 0.3).toFixed(1));
+          if (r.battery >= 99) r.status = 'Healthy';
+        } else if (!r.paused) {
+          if (r.type !== 'Robotic Arm') r.battery = Math.max(8, +(r.battery - Math.random() * 0.35).toFixed(1));
+          r.temp = Math.max(35, Math.min(94, +(r.temp + (Math.random() - 0.48) * 1.4).toFixed(1)));
+          r.cpu = Math.max(10, Math.min(98, Math.round(r.cpu + (Math.random() - 0.5) * 6)));
+          r.ram = Math.max(20, Math.min(95, Math.round(r.ram + (Math.random() - 0.5) * 3)));
+          r.latency = Math.max(6, Math.min(110, Math.round(r.latency + (Math.random() - 0.5) * 5)));
+
+          // Move dot smoothly within zone bounds
+          const b = ZONE_BOUNDS[r.zone] || ZONE_BOUNDS['Packing Line'];
+          r.x = Math.max(b.xMin, Math.min(b.xMax, r.x + (Math.random() - 0.5) * 6));
+          r.y = Math.max(b.yMin, Math.min(b.yMax, r.y + (Math.random() - 0.5) * 6));
+        }
+
+        // Recompute health score
+        const tempPenalty = Math.max(0, r.temp - 55) * 1.2;
+        const battPenalty = r.type === 'Robotic Arm' ? 0 : Math.max(0, 40 - r.battery) * 0.9;
+        const latPenalty = Math.max(0, r.latency - 35) * 0.4;
+        r.health = Math.max(15, Math.min(100, Math.round(100 - tempPenalty - battPenalty - latPenalty)));
+
+        // Evaluate status against global thresholds
+        if (r.status !== 'Charging') {
+          if (r.temp >= state.thresholds.maxTemp || r.battery <= state.thresholds.lowBatt - 8) r.status = 'Critical';
+          else if (r.battery <= state.thresholds.lowBatt || r.latency >= state.thresholds.maxLatency) r.status = 'Warning';
+          else r.status = 'Healthy';
+        }
+
+        cpuSum += r.cpu; tempSum += r.temp; battSum += r.battery;
+      });
+
+      if (activeCount) {
+        state.history.labels.push(lbl);
+        state.history.cpu.push(Math.round(cpuSum / activeCount));
+        state.history.temp.push(+(tempSum / activeCount).toFixed(1));
+        state.history.battery.push(Math.round(battSum / activeCount));
+        if (state.history.labels.length > 20) {
+          state.history.labels.shift(); state.history.cpu.shift();
+          state.history.temp.shift(); state.history.battery.shift();
+        }
+      }
+
+      if (Math.random() < 0.35) {
+        const live = state.robots.filter(r => r.status !== 'Offline');
+        const pick = live[Math.floor(Math.random() * live.length)];
+        if (pick) addLog(pick.id, 'INFO', `Telemetry OK · T:${pick.temp}°C · CPU:${pick.cpu}% · BAT:${Math.round(pick.battery)}%`);
+      }
+
+      renderCurrentView();
+      if (state.selectedRobotId) renderDrawerContent();
+    }
+
+    function toggleSimulation() {
+      state.simRunning = !state.simRunning;
+      const btn = document.getElementById('liveToggleBtn');
+      const dot = document.getElementById('liveDot');
+      const lbl = document.getElementById('liveLabel');
+      const sDot = document.getElementById('sidebarSimDot');
+      const sTxt = document.getElementById('sidebarSimText');
+
+      if (state.simRunning) {
+        btn.className = 'flex items-center gap-2 px-3 py-2 rounded-xl border border-emerald-400/35 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25 transition text-xs font-mono font-medium';
+        dot.className = 'w-2 h-2 rounded-full bg-emerald-400 pulse-live';
+        lbl.textContent = 'Live';
+        sDot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400 pulse-live shrink-0';
+        sTxt.textContent = 'Telemetry Live';
+        showToast('Live telemetry resumed', 'success');
+      } else {
+        btn.className = 'flex items-center gap-2 px-3 py-2 rounded-xl border border-amber-400/35 bg-amber-500/15 text-amber-300 hover:bg-amber-500/25 transition text-xs font-mono font-medium';
+        dot.className = 'w-2 h-2 rounded-full bg-amber-400';
+        lbl.textContent = 'Paused';
+        sDot.className = 'w-2.5 h-2.5 rounded-full bg-amber-400 shrink-0';
+        sTxt.textContent = 'Telemetry Paused';
+        showToast('Live telemetry paused', 'warn');
+      }
+    }
+
+    // =========================================================================
+    // RENDER: DASHBOARD
+    // =========================================================================
+    function renderKPIs() {
+      const total = state.robots.length;
+      const healthy = state.robots.filter(r => r.status === 'Healthy').length;
+      const activeAlerts = state.alerts.filter(a => a.state === 'Active').length;
+      const avgHealth = Math.round(state.robots.reduce((s, r) => s + r.health, 0) / total);
+      const avgBatt = Math.round(state.robots.reduce((s, r) => s + r.battery, 0) / total);
+
+      const kpis = [
+        { label: 'Total Robots', val: total, sub: 'Registered units', color: 'text-white' },
+        { label: 'Healthy Online', val: healthy, sub: `${Math.round(healthy / total * 100)}% fleet ready`, color: 'text-emerald-300' },
+        { label: 'Active Alerts', val: activeAlerts, sub: 'Need attention', color: 'text-rose-300' },
+        { label: 'Avg Fleet Health', val: `${avgHealth}%`, sub: 'Diagnostic index', color: 'text-cyan-300' },
+        { label: 'Avg Battery', val: `${avgBatt}%`, sub: 'Fleet SOC level', color: 'text-indigo-300' },
+      ];
+
+      document.getElementById('kpiGrid').innerHTML = kpis.map(k => `
+        <div class="glass-card rounded-2xl p-4">
+          <div class="text-[11px] font-mono uppercase tracking-wider text-slate-400">${k.label}</div>
+          <div class="text-2xl md:text-3xl font-mono font-bold mt-1.5 ${k.color}">${k.val}</div>
+          <div class="text-[11px] text-slate-400 mt-1">${k.sub}</div>
+        </div>
+      `).join('');
+    }
+
+    function renderChart() {
+      const ctx = document.getElementById('fleetChart').getContext('2d');
+      const sliceCount = state.timeframe === '1m' ? 8 : state.timeframe === '5m' ? 14 : 20;
+      const labels = state.history.labels.slice(-sliceCount);
+      const cpu = state.history.cpu.slice(-sliceCount);
+      const temp = state.history.temp.slice(-sliceCount);
+      const batt = state.history.battery.slice(-sliceCount);
+
+      if (!fleetChart) {
+        fleetChart = new Chart(ctx, {
+          type: 'line',
+          data: {
+            labels,
+            datasets: [
+              { label: 'CPU %', data: cpu, borderColor: '#22d3ee', backgroundColor: 'rgba(34,211,238,0.1)', borderWidth: 2, tension: 0.38, fill: true, pointRadius: 0 },
+              { label: 'Temp °C', data: temp, borderColor: '#fbbf24', backgroundColor: 'rgba(251,191,36,0.06)', borderWidth: 2, tension: 0.38, fill: true, pointRadius: 0 },
+              { label: 'Battery %', data: batt, borderColor: '#34d399', backgroundColor: 'rgba(52,211,153,0.05)', borderWidth: 2, tension: 0.38, fill: false, pointRadius: 0 },
+            ]
+          },
+          options: {
+            responsive: true, maintainAspectRatio: false, animation: { duration: 300 },
+            plugins: { legend: { display: false } },
+            scales: {
+              x: { grid: { color: 'rgba(255,255,255,0.05)' }, ticks: { color: '#94a3b8', font: { family: 'JetBrains Mono', size: 10 }, maxTicksLimit: 7 } },
+              y: { grid: { color: 'rgba(255,255,255,0.05)' }, ticks: { color: '#94a3b8', font: { family: 'JetBrains Mono', size: 10 } }, min: 0, max: 100 }
+            }
+          }
+        });
+      } else {
+        fleetChart.data.labels = labels;
+        fleetChart.data.datasets[0].data = cpu;
+        fleetChart.data.datasets[1].data = temp;
+        fleetChart.data.datasets[2].data = batt;
+        fleetChart.update('none');
+      }
+    }
+
+    function renderFleetFilters() {
+      const filters = ['ALL', 'Healthy', 'Warning', 'Critical', 'Charging', 'Offline'];
+      document.getElementById('statusFilterPills').innerHTML = filters.map(f => {
+        const active = state.statusFilter === f;
+        return `<button onclick="state.statusFilter='${f}'; renderFleetFilters(); renderFleetCards();" class="px-3 py-1 rounded-full text-[11px] font-mono border transition ${
+          active ? 'bg-cyan-400/20 border-cyan-400/40 text-cyan-200' : 'bg-white/5 border-white/10 text-slate-300 hover:bg-white/10'
+        }">${f}</button>`;
+      }).join('');
+    }
+
+    function renderFleetCards() {
+      const list = state.robots.filter(r => {
+        const mS = state.statusFilter === 'ALL' || r.status === state.statusFilter;
+        const mT = state.typeFilter === 'ALL' || r.type === state.typeFilter;
+        const q = state.search;
+        const mQ = !q || r.id.toLowerCase().includes(q) || r.name.toLowerCase().includes(q) || r.zone.toLowerCase().includes(q) || r.type.toLowerCase().includes(q);
+        return mS && mT && mQ;
+      });
+
+      const grid = document.getElementById('fleetCardsGrid');
+      if (!list.length) {
+        grid.innerHTML = `<div class="col-span-full glass rounded-2xl p-10 text-center text-xs font-mono text-slate-400">No robots match current filters.</div>`;
+        return;
+      }
+
+      grid.innerHTML = list.map(r => {
+        const battColor = r.battery <= 25 ? 'bg-rose-400' : r.battery <= 45 ? 'bg-amber-400' : 'bg-emerald-400';
+        return `
+          <div class="glass-card rounded-2xl p-4 flex flex-col gap-4">
+            <div class="flex items-start justify-between gap-2">
+              <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-white/5 border border-white/15 flex items-center justify-center text-lg">${typeIcon(r.type)}</div>
+                <div>
+                  <div class="font-mono font-bold text-sm text-white">${r.id}</div>
+                  <div class="text-[11px] text-slate-400">${r.name} · ${r.zone}</div>
+                </div>
+              </div>
+              ${statusBadge(r.status)}
+            </div>
+
+            <div class="grid grid-cols-3 gap-2 text-center">
+              <div class="rounded-xl bg-white/5 border border-white/10 p-2">
+                <div class="text-[10px] font-mono text-slate-400">Health</div>
+                <div class="text-sm font-mono font-bold text-cyan-300 mt-0.5">${r.health}%</div>
+              </div>
+              <div class="rounded-xl bg-white/5 border border-white/10 p-2">
+                <div class="text-[10px] font-mono text-slate-400">Temp</div>
+                <div class="text-sm font-mono font-bold ${r.temp >= state.thresholds.maxTemp ? 'text-rose-300' : 'text-amber-300'} mt-0.5">${r.temp.toFixed(1)}°C</div>
+              </div>
+              <div class="rounded-xl bg-white/5 border border-white/10 p-2">
+                <div class="text-[10px] font-mono text-slate-400">Latency</div>
+                <div class="text-sm font-mono font-bold text-slate-200 mt-0.5">${r.latency}ms</div>
+              </div>
+            </div>
+
+            <div class="space-y-1.5">
+              <div class="flex justify-between text-[11px] font-mono">
+                <span class="text-slate-400">Battery</span>
+                <span class="text-white">${Math.round(r.battery)}%</span>
+              </div>
+              <div class="h-2 rounded-full bg-white/10 overflow-hidden">
+                <div class="h-full ${battColor} transition-all duration-500 rounded-full" style="width:${Math.round(r.battery)}%"></div>
+              </div>
+            </div>
+
+            <div class="flex items-center justify-between pt-2 border-t border-white/10">
+              <span class="text-[10px] font-mono text-slate-400">${r.type} · ${r.fw}</span>
+              <button onclick="openDrawer('${r.id}')" class="glass-btn px-3 py-1.5 rounded-xl text-[11px] font-semibold text-cyan-300">Inspect →</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // =========================================================================
+    // RENDER: FACILITY MAP
+    // =========================================================================
+    function renderFacilityMap() {
+      const layer = document.getElementById('mapRobotsLayer');
+      const colorMap = {
+        Healthy: 'bg-emerald-400 shadow-[0_0_16px_#34d399]',
+        Warning: 'bg-amber-400 shadow-[0_0_16px_#fbbf24]',
+        Critical: 'bg-rose-400 shadow-[0_0_18px_#fb7185]',
+        Charging: 'bg-cyan-400 shadow-[0_0_16px_#22d3ee]',
+        Offline: 'bg-slate-400 shadow-none',
+      };
+      layer.innerHTML = state.robots.map(r => `
+        <button onclick="openDrawer('${r.id}')" style="left:${r.x}%; top:${r.y}%;" class="map-robot group absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center focus:outline-none">
+          <span class="w-4 h-4 rounded-full border-2 border-white ${colorMap[r.status] || colorMap.Offline}"></span>
+          <span class="mt-1 px-1.5 py-0.5 rounded bg-slate-950/80 border border-white/15 text-[9px] font-mono text-white whitespace-nowrap">${r.id}</span>
+          <div class="hidden group-hover:flex flex-col absolute bottom-full mb-2 glass-strong rounded-xl px-3 py-2 text-left text-[10px] font-mono whitespace-nowrap z-20 pointer-events-none">
+            <span class="font-bold text-white">${r.id} (${r.status})</span>
+            <span class="text-emerald-300">Battery: ${Math.round(r.battery)}%</span>
+            <span class="text-amber-300">Temp: ${r.temp.toFixed(1)}°C</span>
+          </div>
+        </button>
+      `).join('');
+    }
+
+    // =========================================================================
+    // RENDER: ALERTS
+    // =========================================================================
+    function renderAlerts() {
+      const sevs = ['ALL', 'Critical', 'Warning', 'Info'];
+      document.getElementById('alertSeverityPills').innerHTML = sevs.map(s => `
+        <button onclick="state.alertFilter='${s}'; renderAlerts();" class="px-3 py-1 rounded-full text-[11px] font-mono border transition ${
+          state.alertFilter === s ? 'bg-cyan-400/20 border-cyan-400/40 text-cyan-200' : 'bg-white/5 border-white/10 text-slate-300 hover:bg-white/10'
+        }">${s}</button>
+      `).join('');
+
+      const activeCount = state.alerts.filter(a => a.state === 'Active').length;
+      document.getElementById('alertSummaryText').textContent = `${activeCount} active · ${state.alerts.length} total`;
+
+      const filtered = state.alerts.filter(a => state.alertFilter === 'ALL' || a.severity === state.alertFilter);
+      document.getElementById('alertsList').innerHTML = filtered.map(a => {
+        const border = a.severity === 'Critical' ? 'border-l-rose-400' : a.severity === 'Warning' ? 'border-l-amber-400' : 'border-l-cyan-400';
+        const badge = a.severity === 'Critical' ? 'bg-rose-500/15 text-rose-300 border-rose-400/35' : a.severity === 'Warning' ? 'bg-amber-500/15 text-amber-300 border-amber-400/35' : 'bg-cyan-500/15 text-cyan-300 border-cyan-400/35';
+        return `
+          <div class="glass-card rounded-2xl p-4 border-l-4 ${border} flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div class="space-y-1">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="text-[10px] font-mono px-2 py-0.5 rounded-full border ${badge}">${a.severity}</span>
+                <button onclick="openDrawer('${a.robotId}')" class="text-xs font-mono font-bold text-white hover:text-cyan-300">${a.robotId}</button>
+                <span class="text-[11px] font-mono text-slate-300">${a.metric}</span>
+                <span class="text-[10px] font-mono px-2 py-0.5 rounded bg-white/10 text-slate-300">${a.state}</span>
+                <span class="text-[10px] font-mono text-slate-400">${a.time}</span>
+              </div>
+              <p class="text-xs text-slate-200">${a.message}</p>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+              ${a.state === 'Active' ? `<button onclick="setAlertState('${a.id}','Acknowledged')" class="glass-btn px-3 py-1.5 rounded-xl text-[11px] font-mono text-amber-300">Acknowledge</button>` : ''}
+              ${a.state !== 'Resolved' ? `<button onclick="setAlertState('${a.id}','Resolved')" class="glass-btn px-3 py-1.5 rounded-xl text-[11px] font-mono text-emerald-300">Resolve</button>` : ''}
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function setAlertState(id, newState) {
+      const a = state.alerts.find(x => x.id === id);
+      if (!a) return;
+      a.state = newState;
+      updateAlertBadges();
+      renderAlerts();
+      showToast(`${id} marked ${newState}`, newState === 'Resolved' ? 'success' : 'info');
+    }
+
+    function ackAllAlerts() {
+      state.alerts.forEach(a => { if (a.state === 'Active') a.state = 'Acknowledged'; });
+      updateAlertBadges();
+      renderAlerts();
+      showToast('All active alerts acknowledged', 'info');
+    }
+
+    function injectRandomFault() {
+      const healthy = state.robots.filter(r => r.status === 'Healthy');
+      const target = healthy[Math.floor(Math.random() * healthy.length)] || state.robots[0];
+      target.temp = +(state.thresholds.maxTemp + 3.2).toFixed(1);
+      target.status = 'Critical';
+      state.alerts.unshift({
+        id: `AL-${alertCounter++}`, robotId: target.id, severity: 'Critical',
+        metric: `Motor Temp: ${target.temp}°C`, message: 'Simulated thermal spike triggered above global threshold.',
+        time: 'Just now', state: 'Active'
+      });
+      addLog(target.id, 'CRIT', `Thermal fault injected: ${target.temp}°C.`);
+      updateAlertBadges();
+      renderCurrentView();
+      showToast(`Fault simulated on ${target.id}`, 'error');
+    }
+
+    // =========================================================================
+    // ROBOT DETAIL & DIAGNOSTICS DRAWER
+    // =========================================================================
+    function openDrawer(id) {
+      state.selectedRobotId = id;
+      document.getElementById('drawerBackdrop').classList.remove('hidden');
+      document.getElementById('detailDrawer').classList.remove('translate-x-full');
+      renderDrawerContent();
+    }
+
+    function closeDrawer() {
+      state.selectedRobotId = null;
+      document.getElementById('drawerBackdrop').classList.add('hidden');
+      document.getElementById('detailDrawer').classList.add('translate-x-full');
+    }
+
+    function ringSVG(label, value, unit, pct, color) {
+      const r = 28, c = 2 * Math.PI * r;
+      const offset = c - (Math.max(0, Math.min(100, pct)) / 100) * c;
+      return `
+        <div class="glass rounded-2xl p-3 flex flex-col items-center">
+          <svg class="w-16 h-16 -rotate-90" viewBox="0 0 72 72">
+            <circle cx="36" cy="36" r="${r}" stroke="rgba(255,255,255,0.1)" stroke-width="6" fill="none"/>
+            <circle cx="36" cy="36" r="${r}" stroke="${color}" stroke-width="6" stroke-linecap="round" fill="none"
+              stroke-dasharray="${c}" stroke-dashoffset="${offset}" style="transition: stroke-dashoffset 0.5s ease;"/>
+          </svg>
+          <div class="text-sm font-mono font-bold text-white -mt-11 mb-5">${value}${unit}</div>
+          <div class="text-[10px] font-mono uppercase text-slate-400">${label}</div>
+        </div>
+      `;
+    }
+
+    function renderDrawerContent() {
+      const r = state.robots.find(x => x.id === state.selectedRobotId);
+      if (!r) return;
+      document.getElementById('dr-title').textContent = `${r.id} · ${r.name}`;
+      document.getElementById('dr-status').innerHTML = statusBadge(r.status);
+      document.getElementById('dr-meta').textContent = `${r.type} · ${r.zone} · FW ${r.fw} · ${r.ip}`;
+      document.getElementById('dr-pause-btn').textContent = r.paused ? 'Resume' : 'Pause';
+
+      document.getElementById('dr-rings').innerHTML =
+        ringSVG('Health Score', r.health, '%', r.health, '#22d3ee') +
+        ringSVG('Battery', Math.round(r.battery), '%', r.battery, r.battery <= 25 ? '#fb7185' : '#34d399') +
+        ringSVG('Motor Temp', r.temp.toFixed(0), '°C', r.temp, r.temp >= state.thresholds.maxTemp ? '#fb7185' : '#fbbf24') +
+        ringSVG('CPU Load', r.cpu, '%', r.cpu, '#818cf8') +
+        ringSVG('RAM Usage', r.ram, '%', r.ram, '#c084fc') +
+        ringSVG('Latency', r.latency, 'ms', Math.min(100, r.latency), r.latency >= state.thresholds.maxLatency ? '#fbbf24' : '#38bdf8');
+
+      const subs = [
+        { name: 'LiDAR Sensor', ok: r.status !== 'Offline' },
+        { name: 'Actuators', ok: r.status !== 'Critical' && r.status !== 'Offline' },
+        { name: 'IMU / Gyro', ok: r.status !== 'Offline' },
+        { name: 'Cooling Fan', ok: r.temp < state.thresholds.maxTemp },
+        { name: 'Battery BMS', ok: r.battery > state.thresholds.lowBatt },
+        { name: 'Wi-Fi / 5G Link', ok: r.latency < state.thresholds.maxLatency && r.status !== 'Offline' },
+      ];
+      document.getElementById('dr-subsystems').innerHTML = subs.map(s => `
+        <div class="rounded-xl bg-white/5 border border-white/10 px-3 py-2 flex items-center justify-between text-xs">
+          <span class="text-slate-200">${s.name}</span>
+          <span class="w-2 h-2 rounded-full ${s.ok ? 'bg-emerald-400 shadow-[0_0_8px_#34d399]' : 'bg-rose-400 shadow-[0_0_8px_#fb7185]'}"></span>
+        </div>
+      `).join('');
+
+      renderDrawerLogs();
+    }
+
+    function renderDrawerLogs() {
+      const r = state.robots.find(x => x.id === state.selectedRobotId);
+      if (!r) return;
+      const items = state.logs.filter(l => l.robotId === r.id).slice(0, 18);
+      document.getElementById('dr-logs').innerHTML = items.length
+        ? items.map(l => {
+            const c = l.level === 'CRIT' ? 'text-rose-400' : l.level === 'WARN' ? 'text-amber-300' : 'text-cyan-300';
+            return `<div><span class="text-slate-500">[${l.ts}]</span> <span class="${c} font-semibold">${l.level}</span> <span class="text-slate-300">${l.msg}</span></div>`;
+          }).join('')
+        : `<div class="text-slate-500">Waiting for telemetry packets from ${r.id}...</div>`;
+    }
+
+    function drawerAction(action) {
+      const r = state.robots.find(x => x.id === state.selectedRobotId);
+      if (!r) return;
+      if (action === 'diagnostic') {
+        addLog(r.id, 'INFO', 'Full subsystem diagnostic check initiated.');
+        showToast(`Diagnostic started on ${r.id}`, 'info');
+      } else if (action === 'dock') {
+        r.status = 'Charging';
+        r.zone = 'Charging Dock';
+        r.x = 15; r.y = 75;
+        addLog(r.id, 'INFO', 'Dispatched to Charging Dock.');
+        showToast(`${r.id} returning to dock`, 'success');
+      } else if (action === 'togglePause') {
+        r.paused = !r.paused;
+        addLog(r.id, 'INFO', `Unit ${r.paused ? 'paused' : 'resumed'} by operator.`);
+        showToast(`${r.id} ${r.paused ? 'paused' : 'resumed'}`, 'warn');
+      } else if (action === 'reboot') {
+        addLog(r.id, 'WARN', 'Remote reboot command issued...');
+        showToast(`Rebooting ${r.id}...`, 'error');
+        setTimeout(() => {
+          r.status = 'Healthy'; r.paused = false; r.temp = 45.0;
+          addLog(r.id, 'INFO', 'Reboot complete. All subsystems nominal.');
+          showToast(`${r.id} is back online`, 'success');
+          if (state.selectedRobotId === r.id) renderDrawerContent();
+          renderCurrentView();
+        }, 1500);
+      }
+      renderDrawerContent();
+      renderCurrentView();
+    }
+
+    // =========================================================================
+    // GLASS FORMS HANDLERS
+    // =========================================================================
+    function handleRegisterRobot(e) {
+      e.preventDefault();
+      const id = document.getElementById('reg-id').value.trim().toUpperCase();
+      const name = document.getElementById('reg-name').value.trim();
+      const type = document.getElementById('reg-type').value;
+      const zone = document.getElementById('reg-zone').value;
+      const fw = document.getElementById('reg-fw').value.trim();
+      const ip = document.getElementById('reg-ip').value.trim();
+      const targetHealth = Number(document.getElementById('reg-health').value);
+
+      const b = ZONE_BOUNDS[zone] || ZONE_BOUNDS['Packing Line'];
+      const newRobot = {
+        id, name, type, zone, status: 'Healthy', battery: 100, temp: 42.5,
+        health: Math.max(targetHealth, 94), cpu: 24, ram: 38, latency: 11,
+        fw, ip, paused: false,
+        x: (b.xMin + b.xMax) / 2, y: (b.yMin + b.yMax) / 2
+      };
+
+      state.robots.unshift(newRobot);
+      addLog(id, 'INFO', `New unit registered into ${zone} (${type}, ${fw}).`);
+      e.target.reset();
+      document.getElementById('reg-health-val').textContent = '80%';
+      showToast(`${id} successfully registered & live!`, 'success');
+      switchView('dashboard');
+    }
+
+    function handleSaveThresholds(e) {
+      e.preventDefault();
+      state.thresholds.maxTemp = Number(document.getElementById('th-temp').value);
+      state.thresholds.lowBatt = Number(document.getElementById('th-batt').value);
+      state.thresholds.maxLatency = Number(document.getElementById('th-lat').value);
+      state.thresholds.autoDock = document.getElementById('toggle-autodock').classList.contains('active');
+      state.thresholds.webhook = document.getElementById('toggle-webhook').classList.contains('active');
+      addLog('SYSTEM', 'INFO', `Thresholds saved: Temp≤${state.thresholds.maxTemp}°C, Batt≥${state.thresholds.lowBatt}%, Lat≤${state.thresholds.maxLatency}ms`);
+      showToast('Global alert policy saved & applied!', 'success');
+    }
+
+    // =========================================================================
+    // VIEW DISPATCHER & BOOTSTRAP
+    // =========================================================================
+    function renderCurrentView() {
+      updateAlertBadges();
+      if (state.view === 'dashboard') {
+        renderKPIs();
+        renderChart();
+        renderFleetFilters();
+        renderFleetCards();
+      } else if (state.view === 'map') {
+        renderFacilityMap();
+      } else if (state.view === 'alerts') {
+        renderAlerts();
+      }
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      seedData();
+      setTimeframe('5m');
+      switchView('dashboard');
+      setInterval(tickSimulation, 2000);
+    });
+  </script>
+</body>
+</html>
